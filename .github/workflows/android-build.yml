@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - main
+      - master
   pull_request:
     branches:
       - main
+      - master
   workflow_dispatch:
 
 permissions:
@@ -21,26 +23,37 @@ jobs:
       - name: Checkout source code
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
-      - name: Set up Gradle & dependency cache
+      - name: Set up Gradle 9.3.1 & dependency cache
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.3.1
 
-      - name: Accept Android SDK licenses
+      - name: Accept Android SDK licenses & ensure SDK components
+        shell: bash
         run: |
-          SDK_MANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          set +o pipefail
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "Using Android SDK at: $SDK_ROOT"
+          SDK_MANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           if [ -x "$SDK_MANAGER" ]; then
-            yes | "$SDK_MANAGER" --licenses > /dev/null || true
+            yes | "$SDK_MANAGER" --licenses >/dev/null 2>&1 || true
+            "$SDK_MANAGER" --install "platform-tools" "platforms;android-36.1" "build-tools;36.0.0" || true
           fi
 
-      - name: Provision ephemeral CI debug keystore
+      - name: Prepare CI environment & ephemeral debug keystore
+        shell: bash
         run: |
+          if [ ! -f .env ]; then
+            touch .env
+          fi
           if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v \
+            keytool -genkeypair -noprompt \
               -keystore debug.keystore \
               -storepass android \
               -alias androiddebugkey \
@@ -51,17 +64,30 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Grant execute permission for Gradle wrapper
-        run: chmod +x ./gradlew
+      - name: Ensure Gradle wrapper is executable and complete
+        shell: bash
+        run: |
+          if [ ! -f ./gradlew ] || [ ! -f ./gradle/wrapper/gradle-wrapper.jar ]; then
+            echo "Gradle wrapper files missing from checkout — regenerating Gradle 9.3.1 wrapper..."
+            gradle wrapper --gradle-version 9.3.1 --distribution-type bin
+          fi
+          chmod +x ./gradlew
 
       - name: Run core engine acceptance unit tests
-        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests "com.axion.engine.AxionEngineAcceptanceTest"
+        run: |
+          ./gradlew --no-daemon --no-configuration-cache --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" \
+            :app:testDebugUnitTest --tests "com.axion.engine.AxionEngineAcceptanceTest"
 
       - name: Build Debug APK
-        run: ./gradlew --no-daemon assembleDebug
+        run: |
+          ./gradlew --no-daemon --no-configuration-cache --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" \
+            assembleDebug
 
       - name: Verify generated Debug APK output
         id: verify_apk
+        shell: bash
         run: |
           APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
           if [ ! -f "$APK_PATH" ]; then
@@ -85,13 +111,15 @@ jobs:
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
         run: |
           TAG="v0.1.0"
           APK_PATH="${{ steps.verify_apk.outputs.apk_path }}"
-          if gh release view "$TAG" > /dev/null 2>&1; then
+          if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK_PATH" --clobber
           else
             gh release create "$TAG" "$APK_PATH" \
+              --target "${{ github.sha }}" \
               --title "AXION 3D Engine v0.1.0" \
               --notes "Automated Debug APK build of AXION 3D Engine v0.1.0 (Kotlin + Jetpack Compose + Google Filament PBR)."
           fi
