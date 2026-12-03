@@ -59,3 +59,14 @@ Output Debug APK path:
 ```text
 app/build/outputs/apk/debug/app-debug.apk
 ```
+
+## GitHub Actions CI/CD
+
+The workflow at `.github/workflows/android-build.yml` runs automatically on pushes to `main`, pull requests, and manual `workflow_dispatch` triggers:
+
+1. Sets up JDK 17, Gradle wrapper caching, and Android SDK licenses.
+2. Generates an ephemeral CI debug keystore (no private signing keys are stored in Git).
+3. Runs `AxionEngineAcceptanceTest` and `./gradlew --no-daemon assembleDebug`.
+4. Verifies `app/build/outputs/apk/debug/app-debug.apk` and uploads it as the `AXION-3D-ENGINE-DEBUG-APK` artifact (30-day retention).
+5. Publishes/updates the `v0.1.0` GitHub Release with the verified Debug APK attached on `main` pushes and manual runs.
+
