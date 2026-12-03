@@ -1,0 +1,6 @@
+{
+  "name": "Axion 3D Engine",
+  "description": "Mobile-first 3D game development engine and interactive Filament scene editor for Android.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
