@@ -1,6 +1,6 @@
 package com.axion.engine.rendering
 
-import android.view.SurfaceView
+import android.view.TextureView
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -177,9 +177,10 @@ fun FilamentViewportSurface(
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
-                SurfaceView(ctx).also { sv ->
+                TextureView(ctx).also { tv ->
+                    tv.isOpaque = true
                     val newEngine = FilamentViewportEngine(
-                        surfaceView = sv,
+                        textureView = tv,
                         onFpsUpdated = onFpsUpdated
                     )
                     newEngine.syncScene(

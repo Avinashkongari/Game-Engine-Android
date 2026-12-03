@@ -103,63 +103,31 @@ fun EditorScreen(
         }
     }
 
-    if (uiState.isPlayMode) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .background(AxionColors.CanvasDark)
-        ) {
-            FilamentViewportSurface(
-                sceneData = sceneData,
-                selectedObjectId = null,
-                activeTool = TransformTool.SELECT,
-                isPlayMode = true,
-                playCamera = uiState.playCamera,
-                onTapViewport = { _, _, _, _ -> },
-                onOrbitCamera = { _, _ -> },
-                onPanCamera = { _, _ -> },
-                onZoomCamera = { },
-                onTransformDragStart = { },
-                onTransformDragDelta = { _, _ -> },
-                onPlayLookDelta = { dx, dy -> viewModel.lookPlayCamera(dx, dy) },
-                onFpsUpdated = { viewModel.updateFps(it) }
-            )
-
-            PlayModeOverlay(
-                playCamera = uiState.playCamera,
-                cameraCount = sceneData.objects.count { it.type == SceneObjectType.CAMERA && it.visible },
-                fps = uiState.fps,
-                onMoveCamera = { fwd, right, up -> viewModel.movePlayCamera(fwd, right, up) },
-                onSwitchCamera = { viewModel.switchPlayCamera() },
-                onStopPlayMode = { viewModel.exitPlayMode() }
-            )
-        }
-        return
-    }
-
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(AxionColors.CanvasDark)
     ) {
-        // Main Top Engine Toolbar
-        EditorMainToolbar(
-            projectName = project?.name ?: "Scene Editor",
-            hasUnsavedChanges = uiState.hasUnsavedChanges,
-            canUndo = uiState.canUndo,
-            canRedo = uiState.canRedo,
-            onBackClick = { viewModel.closeEditorToProjectManager() },
-            onSaveClick = { viewModel.saveActiveScene(silent = false) },
-            onUndoClick = { viewModel.undo() },
-            onRedoClick = { viewModel.redo() },
-            onPlayClick = { viewModel.enterPlayMode() },
-            onSettingsClick = {
-                viewModel.setActiveTab(EditorTab.SETTINGS)
-                viewModel.setPanelExpanded(true)
-            }
-        )
+        // Hide Main Top Engine Toolbar during Play Mode
+        if (!uiState.isPlayMode) {
+            EditorMainToolbar(
+                projectName = project?.name ?: "Scene Editor",
+                hasUnsavedChanges = uiState.hasUnsavedChanges,
+                canUndo = uiState.canUndo,
+                canRedo = uiState.canRedo,
+                onBackClick = { viewModel.closeEditorToProjectManager() },
+                onSaveClick = { viewModel.saveActiveScene(silent = false) },
+                onUndoClick = { viewModel.undo() },
+                onRedoClick = { viewModel.redo() },
+                onPlayClick = { viewModel.enterPlayMode() },
+                onSettingsClick = {
+                    viewModel.setActiveTab(EditorTab.SETTINGS)
+                    viewModel.setPanelExpanded(true)
+                }
+            )
+        }
 
-        // Responsive Workspace: Side-by-side on wide screens/tablets, collapsible bottom panel on phones
+        // Responsive Workspace: Single persistent Filament TextureView across Editor & Play modes
         BoxWithConstraints(modifier = Modifier.weight(1f)) {
             val isWideLayout = maxWidth >= 720.dp
 
@@ -172,30 +140,32 @@ fun EditorScreen(
                             .weight(1f)
                             .fillMaxHeight()
                     )
-                    VerticalDivider(color = AxionColors.BorderHairline)
-                    Column(
-                        modifier = Modifier
-                            .width(340.dp)
-                            .fillMaxHeight()
-                            .background(AxionColors.PanelSurface)
-                            .navigationBarsPadding()
-                    ) {
-                        EditorPanelContent(
-                            uiState = uiState,
-                            viewModel = viewModel,
-                            onExportSceneSaf = onExportSceneSaf,
-                            onImportSceneSaf = onImportSceneSaf,
-                            onExportFolderSaf = onExportFolderSaf,
-                            modifier = Modifier.weight(1f)
-                        )
-                        HorizontalDivider(color = AxionColors.BorderHairline)
-                        EditorBottomTabStrip(
-                            activeTab = uiState.activeTab,
-                            isExpanded = true,
-                            showCollapseButton = false,
-                            onTabClick = { viewModel.setActiveTab(it); viewModel.setPanelExpanded(true) },
-                            onToggleExpand = { }
-                        )
+                    if (!uiState.isPlayMode) {
+                        VerticalDivider(color = AxionColors.BorderHairline)
+                        Column(
+                            modifier = Modifier
+                                .width(340.dp)
+                                .fillMaxHeight()
+                                .background(AxionColors.PanelSurface)
+                                .navigationBarsPadding()
+                        ) {
+                            EditorPanelContent(
+                                uiState = uiState,
+                                viewModel = viewModel,
+                                onExportSceneSaf = onExportSceneSaf,
+                                onImportSceneSaf = onImportSceneSaf,
+                                onExportFolderSaf = onExportFolderSaf,
+                                modifier = Modifier.weight(1f)
+                            )
+                            HorizontalDivider(color = AxionColors.BorderHairline)
+                            EditorBottomTabStrip(
+                                activeTab = uiState.activeTab,
+                                isExpanded = true,
+                                showCollapseButton = false,
+                                onTabClick = { viewModel.setActiveTab(it); viewModel.setPanelExpanded(true) },
+                                onToggleExpand = { }
+                            )
+                        }
                     }
                 }
             } else {
@@ -208,40 +178,42 @@ fun EditorScreen(
                             .fillMaxWidth()
                     )
 
-                    // Collapsible Editor Drawer Panel
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(AxionColors.PanelSurface)
-                            .navigationBarsPadding()
-                    ) {
-                        HorizontalDivider(color = AxionColors.BorderHairline)
-                        EditorBottomTabStrip(
-                            activeTab = uiState.activeTab,
-                            isExpanded = uiState.isPanelExpanded,
-                            showCollapseButton = true,
-                            onTabClick = { viewModel.setActiveTab(it) },
-                            onToggleExpand = { viewModel.setPanelExpanded(!uiState.isPanelExpanded) }
-                        )
-
-                        AnimatedVisibility(
-                            visible = uiState.isPanelExpanded,
-                            enter = expandVertically(),
-                            exit = shrinkVertically()
+                    if (!uiState.isPlayMode) {
+                        // Collapsible Editor Drawer Panel (hidden in Play Mode)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(AxionColors.PanelSurface)
+                                .navigationBarsPadding()
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(276.dp)
-                                    .background(AxionColors.PanelSurface)
+                            HorizontalDivider(color = AxionColors.BorderHairline)
+                            EditorBottomTabStrip(
+                                activeTab = uiState.activeTab,
+                                isExpanded = uiState.isPanelExpanded,
+                                showCollapseButton = true,
+                                onTabClick = { viewModel.setActiveTab(it) },
+                                onToggleExpand = { viewModel.setPanelExpanded(!uiState.isPanelExpanded) }
+                            )
+
+                            AnimatedVisibility(
+                                visible = uiState.isPanelExpanded,
+                                enter = expandVertically(),
+                                exit = shrinkVertically()
                             ) {
-                                EditorPanelContent(
-                                    uiState = uiState,
-                                    viewModel = viewModel,
-                                    onExportSceneSaf = onExportSceneSaf,
-                                    onImportSceneSaf = onImportSceneSaf,
-                                    onExportFolderSaf = onExportFolderSaf
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(276.dp)
+                                        .background(AxionColors.PanelSurface)
+                                ) {
+                                    EditorPanelContent(
+                                        uiState = uiState,
+                                        viewModel = viewModel,
+                                        onExportSceneSaf = onExportSceneSaf,
+                                        onImportSceneSaf = onImportSceneSaf,
+                                        onExportFolderSaf = onExportFolderSaf
+                                    )
+                                }
                             }
                         }
                     }
@@ -407,9 +379,9 @@ private fun ViewportWithOverlays(
     Box(modifier = modifier.background(AxionColors.CanvasDark)) {
         FilamentViewportSurface(
             sceneData = sceneData,
-            selectedObjectId = uiState.selectedObjectId,
-            activeTool = uiState.activeTool,
-            isPlayMode = false,
+            selectedObjectId = if (uiState.isPlayMode) null else uiState.selectedObjectId,
+            activeTool = if (uiState.isPlayMode) TransformTool.SELECT else uiState.activeTool,
+            isPlayMode = uiState.isPlayMode,
             playCamera = uiState.playCamera,
             onTapViewport = { x, y, w, h -> viewModel.onTapViewport(x, y, w, h) },
             onOrbitCamera = { dx, dy -> viewModel.onOrbitCamera(dx, dy) },
@@ -417,9 +389,21 @@ private fun ViewportWithOverlays(
             onZoomCamera = { factor -> viewModel.onZoomCamera(factor) },
             onTransformDragStart = { viewModel.onTransformDragStart() },
             onTransformDragDelta = { dx, dy -> viewModel.onTransformDragDelta(dx, dy) },
-            onPlayLookDelta = { _, _ -> },
+            onPlayLookDelta = { dx, dy -> viewModel.lookPlayCamera(dx, dy) },
             onFpsUpdated = { viewModel.updateFps(it) }
         )
+
+        if (uiState.isPlayMode) {
+            PlayModeOverlay(
+                playCamera = uiState.playCamera,
+                cameraCount = sceneData.objects.count { it.type == SceneObjectType.CAMERA && it.visible },
+                fps = uiState.fps,
+                onMoveCamera = { fwd, right, up -> viewModel.movePlayCamera(fwd, right, up) },
+                onSwitchCamera = { viewModel.switchPlayCamera() },
+                onStopPlayMode = { viewModel.exitPlayMode() }
+            )
+            return
+        }
 
         // Left Floating Transform Toolbar (Select / Move / Rotate / Scale + Axis Lock)
         Column(

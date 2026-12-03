@@ -3,7 +3,7 @@ package com.axion.engine.rendering
 import android.util.Log
 import android.view.Choreographer
 import android.view.Surface
-import android.view.SurfaceView
+import android.view.TextureView
 import com.axion.engine.camera.OrbitCameraController
 import com.axion.engine.camera.PlayCameraState
 import com.axion.engine.core.ColorRgb
@@ -48,7 +48,7 @@ private data class ManagedRenderEntity(
  *  - Deterministic teardown of all native Filament handles on lifecycle release.
  */
 class FilamentViewportEngine(
-    private val surfaceView: SurfaceView,
+    private val textureView: TextureView,
     private val onFpsUpdated: (Int) -> Unit = {}
 ) {
     companion object {
@@ -204,13 +204,19 @@ class FilamentViewportEngine(
 
         updateEnvironment(skyColorHex = "#141821", ambientIntensity = 28_000f)
 
-        displayHelper = DisplayHelper(surfaceView.context)
+        displayHelper = DisplayHelper(textureView.context)
         uiHelper = UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK).apply {
+            isOpaque = true
             renderCallback = object : UiHelper.RendererCallback {
                 override fun onNativeWindowChanged(surface: Surface) {
-                    swapChain?.let { engine.destroySwapChain(it) }
+                    swapChain?.let {
+                        engine.destroySwapChain(it)
+                        engine.flushAndWait()
+                    }
                     swapChain = engine.createSwapChain(surface)
-                    displayHelper.attach(renderer, surfaceView.display)
+                    textureView.display?.let { display ->
+                        displayHelper.attach(renderer, display)
+                    }
                 }
 
                 override fun onDetachedFromSurface() {
@@ -229,7 +235,7 @@ class FilamentViewportEngine(
                     cameraDirty = true
                 }
             }
-            attachTo(surfaceView)
+            attachTo(textureView)
         }
     }
 
